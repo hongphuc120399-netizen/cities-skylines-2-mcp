@@ -1,6 +1,6 @@
 # Cities: Skylines II MCP (`cities-skylines-2-mcp`)
 
-[Tiếng Việt](README.md) | **English** | [简体中文 (Upstream)](README.CHS.md)
+[Tiếng Việt](README.md) | **English**
 
 Turn your **AI Coding Agent** (Antigravity, Claude Code, Cursor, Codex, Windsurf, etc.) into an assistant that can **inspect the map, diagnose traffic, plan layouts, and build directly** inside a live **Cities: Skylines II** session.
 

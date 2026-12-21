@@ -1,6 +1,6 @@
 # Cities: Skylines II MCP (`cities-skylines-2-mcp`)
 
-**Tiếng Việt** | [English](README.EN.md) | [简体中文 (Upstream)](README.CHS.md)
+**Tiếng Việt** | [English](README.EN.md)
 
 Biến **AI Coding Agent** (Antigravity, Claude Code, Cursor, Codex, Windsurf...) thành trợ lý có thể **xem bản đồ, phân tích kẹt xe, quy hoạch và tự tay xây dựng** trong game **Cities: Skylines II** đang chạy.
 
