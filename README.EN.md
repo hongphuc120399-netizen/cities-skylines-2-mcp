@@ -2,15 +2,61 @@
 
 [Tiếng Việt](README.md) | **English** | [简体中文 (Upstream)](README.CHS.md)
 
-An **MCP (Model Context Protocol) + HTTP Mod** bridge that lets **Coding Agents / AI Assistants** (Claude Code, Antigravity, Codex, Cursor, Windsurf, Claude Desktop, etc.) directly **inspect, analyze traffic, plan, and build** inside a live **Cities: Skylines II** session.
+Turn your **AI Coding Agent** (Antigravity, Claude Code, Cursor, Codex, Windsurf, etc.) into an assistant that can **inspect the map, diagnose traffic, plan layouts, and build directly** inside a live **Cities: Skylines II** session.
 
-> ⭐ **Support the Original Author:** If you find this project useful, please visit and **give a Star (★)** to the original upstream repository at [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (as well as [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2)) to support their work!  
-> **Upstream Source:** Extended from [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (Apache-2.0), with `CreateDefinitions.cs` ported from [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2).  
-> Agent instructions & playbook: [`AGENTS.md`](AGENTS.md) · [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md)
+> ⭐ **Support the Original Author:** If you find this project useful, please visit and **give a Star (★)** to the original author's repository at [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (and [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2)) to support their work!  
+> **Upstream Source:** Extended from [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (Apache-2.0).
 
 ---
 
-## 1. Architecture & Extensions
+## Quick Start for Non-Technical Players (Let Your Coding Agent Install It!)
+
+You **don't** need to know how to code or manually edit JSON configs. If you have **Cities: Skylines II** (PC/Steam) and an **AI Coding Agent** (Antigravity, Claude Code, Cursor, Codex, etc.), just do these **2 copy-paste steps**:
+
+### Step 1: Send this prompt to your Coding Agent so it installs everything automatically
+
+```text
+Read https://github.com/hongphuc120399-netizen/cities-skylines-2-mcp (start with README.EN.md, AGENTS.md, and docs/AI_AGENT_GUIDE.md), then install and set up everything for Cities: Skylines II on this machine:
+1. Check whether .NET SDK, Node.js (>= 18), and the Cities: Skylines II game directory are available (guide me briefly if anything is missing).
+2. Clone the repository, build and deploy CS2MCP.Bridge into the game's Mods folder (and optionally build RoundaboutBridge and UpgradeBridge under bridges/ for roundabout and building-upgrade automation).
+3. Build mcp-server (npm install && npm run build).
+4. Configure the MCP server entry pointing to mcp-server/dist/index.js for your own agent environment and tell me when I should launch or restart the game.
+```
+
+### Step 2: Launch Cities: Skylines II, load your city save, and send this prompt
+
+```text
+Read AGENTS.md and docs/AI_AGENT_GUIDE.md, then test game connectivity with cs2_ping and cs2_popups.
+Inspect the city baseline first and summarize any current issues before building or changing anything. Always pause and save a backup before major edits.
+```
+
+<details>
+<summary>More copy-paste prompts once connected (click to expand)</summary>
+
+**Safe infrastructure / traffic / expansion task:**
+```text
+Follow AGENTS.md and docs/AI_AGENT_GUIDE.md:
+1. Pause the simulation and create a backup save before editing.
+2. Inspect exact prefabs, terrain, and the road/net graph (set allNets=true for underground tracks or metro).
+3. Test with dryRun=true first wherever supported.
+4. Execute sequentially to [describe your goal: e.g. "expand metro coverage / relieve junction congestion / zone a new neighborhood"], verify with cs2_notifications, cs2_traffic, and cs2_screenshot, then pause again.
+```
+
+**Enabling companion bridges (`8643` / `8644`) if installed:**
+```text
+Alongside the main cs2 MCP server, two local HTTP companion bridges are running inside Cities: Skylines II:
+- RoundaboutBridge: http://127.0.0.1:8643 (/ping, /prefabs, /junctions, POST /roundabout, POST /roundabout/remove)
+- UpgradeBridge: http://127.0.0.1:8644 (/ping, /buildings/upgradeable, /upgrades, POST /upgrade/place)
+Follow their usage rules in docs/AI_AGENT_GUIDE.md and always preview with dryRun=true before placing roundabouts or building upgrades.
+```
+
+</details>
+
+---
+
+## Technical Reference (For Coding Agents & Manual Setup)
+
+### 1. Architecture & Extensions
 
 ```text
 Coding Agent / MCP Client
@@ -31,11 +77,11 @@ Coding Agent / MCP Client
 | `mcp-server/` | MCP (`stdio`) | TypeScript MCP server exposing **84 `cs2_*` tools** including `cs2_plan_metro_route` |
 | `bridges/RoundaboutBridge/` | HTTP `127.0.0.1:8643` | *(Optional)* Inspect junctions and install/remove roundabout presets via `ObjectToolSystem` |
 | `bridges/UpgradeBridge/` | HTTP `127.0.0.1:8644` | *(Optional)* Query upgradeable buildings, available sub-buildings/modules, and place validated upgrades |
-| `AGENTS.md` | — | Concise operational rules & pre-flight checklist automatically read by AI Coding Agents |
-| `docs/AI_AGENT_GUIDE.md` | — | Detailed AI agent handbook (coordinates, curves, metro corridors, harbors, error recovery) |
+| [`AGENTS.md`](AGENTS.md) | — | Concise operational rules & pre-flight checklist automatically read by AI Coding Agents |
+| [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md) | — | Detailed AI agent handbook (coordinates, curves, metro corridors, harbors, error recovery) |
 | `tests/` | — | Offline regression checks (`mcp-server` + `tests/bridge-regressions.ps1`) |
 
-### What Was Extended Beyond Upstream
+**Key additions beyond upstream:**
 - **Cubic Bezier Network Curves & Deeper Tunnels (`cubicNetworkCurves`):** `cs2_connect_road` (`/build/road/connect`) accepts cubic Bezier control points (`c1x`, `c1z`, `c2x`, `c2z`) alongside quadratic (`cx`, `cz`), plus extended `-50..+60 m` elevations on both `cs2_build_road` and `cs2_connect_road`.
 - **Full Spline Control Points (`roadGraphBezierControls`):** `cs2_road_graph` (`/city/road-graph`) returns `control1` and `control2` alongside `start` and `end` 3D coordinates for every edge (including underground lines when `allNets=true`).
 - **Orthogonal Metro Corridor Planner (`cs2_plan_metro_route`):** Non-mutating planner converting axis-aligned X/Z polylines into smooth 90-degree cubic Bezier turns (`424 m` default radius, `-50 m` default tunnel offset) and returning ordered `buildArgs` for `cs2_connect_road`.
@@ -43,60 +89,38 @@ Coding Agent / MCP Client
 
 ---
 
-## 2. Requirements, Build & Deploy
+### 2. Manual Build & MCP Client Configuration
 
-### Prerequisites
-- **Cities: Skylines II** (PC / Steam)
-- **.NET SDK** (supporting `net472` / `net48` builds on Windows)
-- **Node.js >= 18** (`npm`)
+**Prerequisites:** Cities: Skylines II (PC / Steam) · .NET SDK (`net472`/`net48`) · Node.js >= 18.
 
-### Step 1: Build & Deploy the In-Game Mods
-
-By default, the `.csproj` files resolve `GamePath` automatically and deploy compiled DLLs into `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\`:
+#### Build & Deploy Mods into Game
+By default, `.csproj` files resolve `GamePath` automatically and deploy DLLs into `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\`:
 
 ```powershell
-# Build & deploy the primary bridge mod (CS2MCP)
+# Required primary bridge
 dotnet build CS2MCP.Bridge/CS2MCP.Bridge.csproj -c Release
 
-# (Optional) Build & deploy the companion roundabout and upgrade bridges
+# (Optional) Roundabout & building-upgrade companion bridges
 dotnet build bridges/RoundaboutBridge/RoundaboutBridge.csproj -c Release
 dotnet build bridges/UpgradeBridge/UpgradeBridge.csproj -c Release
 ```
 
-To specify a custom game directory or verify builds without touching your local `Mods` folder:
-
+Pass a custom game path or build without deploying into `Mods`:
 ```powershell
 dotnet build CS2MCP.Bridge/CS2MCP.Bridge.csproj -c Release -p:GamePath="D:\Games\Cities Skylines II" -p:SkipDeploy=true
 ```
 
-### Step 2: Build the MCP Server
-
+#### Build the MCP Server
 ```bash
 cd mcp-server
 npm install
 npm run build
 ```
 
-This outputs the MCP entrypoint at `mcp-server/dist/index.js`.
+#### Register the MCP Server (`stdio`) in Coding Agents
+Replace `<PATH_TO_REPO>` with the absolute path to your `cities-skylines-2-mcp` clone:
 
-### Step 3: Optional Environment Variables (`mcp-server/.env.example`)
-- `CS2_BRIDGE_URL`: primary bridge URL (default `http://127.0.0.1:8642`)
-- `CS2MCP_PORT`: set on the game process if changing the primary bridge port from `8642`
-- `CS2MCP_TOKEN`: optional shared secret passed via `X-CS2MCP-Token` (enforced only when set on the game process)
-
----
-
-## 3. How to Connect & Prompt Coding Agents
-
-To let a Coding Agent work effectively on your city, do **two things**: (1) register the MCP Server for tool calls, and (2) point the agent to `AGENTS.md` and `docs/AI_AGENT_GUIDE.md` so it follows CS2 geometry conventions and safe build workflows.
-
-### Step A — Register the MCP Server (`stdio`)
-
-Replace `<PATH_TO_REPO>` with the absolute path to your local `cities-skylines-2-mcp` clone (e.g., `C:/tools/cities-skylines-2-mcp` or `/Users/you/cities-skylines-2-mcp`):
-
-#### 1) Claude Code / Workspaces supporting `.mcp.json`
-The repository includes [`.mcp.json`](.mcp.json) when opened directly as a workspace. If using from another workspace, add:
-
+- **Claude Code / `.mcp.json`** (or use [`.mcp.json`](.mcp.json) directly when opening this repository):
 ```json
 {
   "mcpServers": {
@@ -108,9 +132,7 @@ The repository includes [`.mcp.json`](.mcp.json) when opened directly as a works
 }
 ```
 
-#### 2) Cursor / Antigravity / Claude Desktop / Standard MCP Clients
-Add this block to your client's MCP configuration (`~/.cursor/mcp.json`, Antigravity MCP config, or `claude_desktop_config.json`):
-
+- **Cursor / Antigravity / Claude Desktop** (`~/.cursor/mcp.json`, Antigravity MCP config, or `claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
@@ -125,53 +147,18 @@ Add this block to your client's MCP configuration (`~/.cursor/mcp.json`, Antigra
 }
 ```
 
-*(If `CS2MCP_TOKEN` is configured on the game process, add `"CS2MCP_TOKEN": "your-secret"` under `env`.)*
-
-#### 3) OpenAI Codex CLI (`~/.codex/config.toml`)
+- **OpenAI Codex CLI (`~/.codex/config.toml`):**
 ```toml
 [mcp_servers.cs2]
 command = "node"
 args = ["<PATH_TO_REPO>/mcp-server/dist/index.js"]
 ```
 
----
-
-### Step B — Sample Prompts to Send Your Coding Agent
-
-> **Tips:**
-> - Launch **Cities: Skylines II** and load the city save you want the agent to inspect/modify.
-> - When opening this repository directly, most Coding Agents automatically load `AGENTS.md`. If running from a different directory, instruct the agent to read `AGENTS.md` and `docs/AI_AGENT_GUIDE.md` first.
-> - If you also installed **RoundaboutBridge (`:8643`)** and **UpgradeBridge (`:8644`)**, mention them so the agent uses their localhost HTTP endpoints when needed.
-
-#### Sample Prompt 1 — Connect & Diagnose City (Recommended First Step)
-```text
-Read AGENTS.md and docs/AI_AGENT_GUIDE.md before taking any actions.
-Check game connectivity with cs2_ping, cs2_game_state, and cs2_popups.
-Inspect the city baseline (cs2_city_overview, cs2_budget, cs2_demand, cs2_notifications, cs2_traffic, cs2_vehicles) and summarize current issues before modifying anything.
-```
-
-#### Sample Prompt 2 — Safe Infrastructure / Network Task
-```text
-Follow the workflow in AGENTS.md and docs/AI_AGENT_GUIDE.md:
-1. Pause the simulation and create a backup save before editing.
-2. Inspect exact prefabs, terrain, and the road/net graph (allNets=true for underground tracks/metro).
-3. Always test with dryRun=true first where supported.
-4. Execute sequentially to [describe your goal: e.g. "expand metro coverage / fix junction bottlenecks / lay out a new residential district"], then verify with cs2_notifications, cs2_traffic, and cs2_screenshot before pausing again.
-```
-
-#### Sample Prompt 3 — Enabling Companion Bridges (`8643` / `8644`)
-```text
-Alongside the main cs2 MCP server, two local HTTP companion bridges are running inside Cities: Skylines II:
-- RoundaboutBridge: http://127.0.0.1:8643 (/ping, /prefabs, /junctions, POST /roundabout, POST /roundabout/remove)
-- UpgradeBridge: http://127.0.0.1:8644 (/ping, /buildings/upgradeable, /upgrades, POST /upgrade/place)
-Follow their usage rules in docs/AI_AGENT_GUIDE.md and pass dryRun=true before placing roundabouts or building upgrades.
-```
+*(Optional env vars in `mcp-server/.env.example`: `CS2_BRIDGE_URL`, `CS2MCP_PORT`, `CS2MCP_TOKEN`.)*
 
 ---
 
-## 4. Complete Tool & Endpoint Reference
-
-### 84 MCP Tools (`mcp-server`)
+### 3. Complete 84 MCP Tools & Companion Endpoints
 
 <details>
 <summary>Inspect, Health & Camera (27 tools)</summary>
@@ -261,21 +248,14 @@ Follow their usage rules in docs/AI_AGENT_GUIDE.md and pass dryRun=true before p
 
 </details>
 
-### Companion HTTP Bridges (Direct Localhost Access)
-- **RoundaboutBridge (`http://127.0.0.1:8643`):**
-  - `GET /ping` · `GET /prefabs` · `GET /junctions?x&z&radius`
-  - `POST /roundabout?index&version&prefab[&dryRun=true][&force=true]` · `POST /roundabout/remove?index&version`
-- **UpgradeBridge (`http://127.0.0.1:8644`):**
-  - `GET /ping` · `GET /buildings/upgradeable[?x&z&radius]` · `GET /upgrades?owner=X:V` (or `index=&version=`)
-  - `POST /upgrade/place?owner=X:V&prefab=NAME[&x&z&rotation&snap=auto|owner|road|none&dryRun=true]`
-
-See [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md) for detailed coordinate conventions (`1 zone cell = 8 m`, max depth `6 cells = 48 m`), metro stitching steps, and safety guidelines.
+**Companion HTTP Bridges (Direct Localhost Access):**
+- **RoundaboutBridge (`http://127.0.0.1:8643`):** `GET /ping` · `GET /prefabs` · `GET /junctions?x&z&radius` · `POST /roundabout?index&version&prefab[&dryRun=true][&force=true]` · `POST /roundabout/remove?index&version`
+- **UpgradeBridge (`http://127.0.0.1:8644`):** `GET /ping` · `GET /buildings/upgradeable[?x&z&radius]` · `GET /upgrades?owner=X:V` · `POST /upgrade/place?owner=X:V&prefab=NAME[&x&z&rotation&snap=auto|owner|road|none&dryRun=true]`
 
 ---
 
-## 5. Testing & Troubleshooting
+### 4. Testing & Troubleshooting
 
-### Verification Commands
 ```powershell
 # TypeScript build + MCP protocol & route planner unit tests (no running game required)
 cd mcp-server && npm test
@@ -289,7 +269,6 @@ dotnet build bridges/RoundaboutBridge/RoundaboutBridge.csproj -c Release -p:Skip
 dotnet build bridges/UpgradeBridge/UpgradeBridge.csproj -c Release -p:SkipDeploy=true
 ```
 
-### Common Troubleshooting
 - **Game doesn't load the mod:** Verify `.dll` files exist in `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\CS2MCP` (plus `RoundaboutBridge` / `UpgradeBridge` if used) and check game logs for HTTP server startup on ports `8642` / `8643` / `8644`.
 - **`cs2_connect_road` rejects cubic Bezier arguments:** Check `cs2_ping` `features` for `"cubicNetworkCurves"`; rebuild/redeploy `CS2MCP.Bridge` and restart Cities: Skylines II so the updated DLL loads.
 - **White-outline screenshots:** Ensure no road construction panel is active in the game UI before calling `cs2_screenshot`.

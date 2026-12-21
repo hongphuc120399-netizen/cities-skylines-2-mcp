@@ -2,15 +2,61 @@
 
 **Tiếng Việt** | [English](README.EN.md) | [简体中文 (Upstream)](README.CHS.md)
 
-Bộ cầu nối **MCP (Model Context Protocol) + HTTP Mod** cho phép các **Coding Agent / AI Assistant** (Claude Code, Antigravity, Codex, Cursor, Windsurf, Claude Desktop, v.v.) trực tiếp **đọc dữ liệu, phân tích giao thông, quy hoạch và xây dựng** trong game **Cities: Skylines II** đang chạy.
+Biến **AI Coding Agent** (Antigravity, Claude Code, Cursor, Codex, Windsurf...) thành trợ lý có thể **xem bản đồ, phân tích kẹt xe, quy hoạch và tự tay xây dựng** trong game **Cities: Skylines II** đang chạy.
 
 > ⭐ **Ủng hộ tác giả gốc:** Nếu dự án này hữu ích với bạn, hãy ghé qua và **tặng một Star (★)** cho kho mã nguồn gốc của tác giả tại [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (cũng như [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2)) để ghi nhận công sức của tác giả!  
-> **Nguồn gốc dự án (Upstream):** Phát triển mở rộng dựa trên dự án mã nguồn mở [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (giấy phép Apache-2.0), kết hợp mã nguồn tham khảo/port từ [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2).  
-> Tài liệu dành riêng cho AI Agent: [`AGENTS.md`](AGENTS.md) · [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md)
+> **Nguồn gốc dự án (Upstream):** Mở rộng từ [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (giấy phép Apache-2.0).
 
 ---
 
-## 1. Cấu trúc hệ thống & Tính năng mở rộng
+## Bắt đầu nhanh cho người không rành kỹ thuật (Gửi thẳng cho Coding Agent cài!)
+
+Bạn **không cần** phải hiểu code hay tự gõ lệnh cài đặt phức tạp. Nếu trên máy đã có sẵn **Cities: Skylines II** (PC/Steam) và bạn đang dùng một **AI Coding Agent** (như Antigravity, Claude Code, Cursor, Codex...), chỉ cần làm đúng **2 bước copy-paste** sau:
+
+### Bước 1: Copy đoạn này gửi cho Coding Agent để AI tự tải và cài toàn bộ giúp bạn
+
+```text
+Hãy đọc repo https://github.com/hongphuc120399-netizen/cities-skylines-2-mcp (xem README.md, AGENTS.md và docs/AI_AGENT_GUIDE.md), rồi tự cài đặt giúp tôi toàn bộ để dùng với Cities: Skylines II trên máy này:
+1. Kiểm tra giúp tôi máy đã có .NET SDK, Node.js (>= 18) và thư mục game Cities: Skylines II chưa (nếu thiếu gì thì hướng dẫn tôi cài ngắn gọn).
+2. Clone repo về máy, build và deploy mod CS2MCP.Bridge vào thư mục Mods của game (build thêm cả RoundaboutBridge và UpgradeBridge trong thư mục bridges/ nếu cần dùng vòng xuyến và nâng cấp công trình).
+3. Build mcp-server (npm install && npm run build).
+4. Tự cấu hình kết nối MCP trỏ tới mcp-server/dist/index.js cho chính bạn (hoặc tạo file cấu hình MCP phù hợp) rồi báo lại khi tôi cần mở lại game.
+```
+
+### Bước 2: Mở game Cities: Skylines II, load thành phố của bạn rồi gửi câu này cho Agent
+
+```text
+Hãy đọc kỹ AGENTS.md và docs/AI_AGENT_GUIDE.md, sau đó kiểm tra kết nối game bằng cs2_ping và cs2_popups.
+Khám tổng quan thành phố hiện tại của tôi rồi tóm tắt các vấn đề đang gặp trước khi xây hoặc sửa bất cứ thứ gì. Luôn pause và lưu bản backup trước khi thao tác lớn.
+```
+
+<details>
+<summary>Các câu lệnh mẫu khác để sai việc Agent sau khi đã kết nối (bấm để mở)</summary>
+
+**Giao việc xây dựng / sửa giao thông an toàn:**
+```text
+Tuân thủ quy trình trong AGENTS.md và docs/AI_AGENT_GUIDE.md:
+1. Pause game và tạo một bản save backup trước khi chỉnh sửa.
+2. Kiểm tra prefab, địa hình và đồ thị mạng lưới sẵn có (bật allNets=true nếu làm đường ngầm hoặc metro).
+3. Dùng dryRun=true kiểm tra trước ở các lệnh có hỗ trợ.
+4. Thực hiện tuần tự [mô tả việc bạn muốn làm: ví dụ "mở rộng tuyến metro / giảm kẹt xe nút giao / phân lô thêm khu dân cư"], kiểm tra lại bằng cs2_notifications, cs2_traffic và cs2_screenshot rồi pause game lại.
+```
+
+**Nhắc Agent dùng thêm 2 mod hỗ trợ vòng xuyến & nâng cấp công trình (nếu đã cài `bridges/`):**
+```text
+Ngoài MCP server chính (`cs2`), trên máy đang bật thêm 2 HTTP bridge của game:
+- RoundaboutBridge: http://127.0.0.1:8643 (/ping, /prefabs, /junctions, POST /roundabout, POST /roundabout/remove)
+- UpgradeBridge: http://127.0.0.1:8644 (/ping, /buildings/upgradeable, /upgrades, POST /upgrade/place)
+Hãy đọc hướng dẫn dùng 2 bridge này trong docs/AI_AGENT_GUIDE.md và luôn thử dryRun=true trước khi đặt vòng xuyến hay nâng cấp công trình.
+```
+
+</details>
+
+---
+
+## Tài liệu kỹ thuật (Dành cho Coding Agent & Người muốn tự cài thủ công)
+
+### 1. Kiến trúc & Điểm mở rộng
 
 ```text
 Coding Agent / MCP Client
@@ -27,15 +73,15 @@ Coding Agent / MCP Client
 
 | Thư mục / Tệp | Giao thức / Cổng | Chức năng |
 |---|---|---|
-| `CS2MCP.Bridge/` | HTTP `127.0.0.1:8642` | Mod cầu nối chính dùng trực tiếp ECS & `ToolSystem` của CS2 (có kiểm tra va chạm, trừ tiền thật như người chơi) |
+| `CS2MCP.Bridge/` | HTTP `127.0.0.1:8642` | Mod cầu nối chính dùng trực tiếp ECS & `ToolSystem` của CS2 (kiểm tra va chạm & trừ tiền như người chơi) |
 | `mcp-server/` | MCP (`stdio`) | Server TypeScript cung cấp **84 `cs2_*` tools** và planner `cs2_plan_metro_route` |
 | `bridges/RoundaboutBridge/` | HTTP `127.0.0.1:8643` | *(Tùy chọn)* Quét nút giao, đặt hoặc xóa preset vòng xuyến qua `ObjectToolSystem` |
 | `bridges/UpgradeBridge/` | HTTP `127.0.0.1:8644` | *(Tùy chọn)* Liệt kê công trình nâng cấp được, xem danh sách module/sub-building và đặt nâng cấp |
-| `AGENTS.md` | — | Checklist & quy tắc an toàn ngắn gọn để AI Agent tự đọc khi vào workspace |
-| `docs/AI_AGENT_GUIDE.md` | — | Sổ tay vận hành chi tiết cho AI Agent (tọa độ, đường cong, metro, cảng, xử lý lỗi) |
+| [`AGENTS.md`](AGENTS.md) | — | Checklist & quy tắc an toàn ngắn gọn để AI Agent tự đọc khi vào workspace |
+| [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md) | — | Sổ tay vận hành chi tiết cho AI Agent (tọa độ, đường cong, metro, cảng, xử lý lỗi) |
 | `tests/` | — | Bộ test hồi quy (`mcp-server` + `tests/bridge-regressions.ps1`) |
 
-### Điểm nâng cấp so với bản gốc
+**Điểm nâng cấp so với bản gốc:**
 - **Đường cong Bezier bậc 3 & hầm sâu (`cubicNetworkCurves`):** `cs2_connect_road` (`/build/road/connect`) hỗ trợ thêm điểm điều khiển cubic Bezier (`c1x`, `c1z`, `c2x`, `c2z`) ngoài quadratic (`cx`, `cz`), cùng giới hạn cao độ mở rộng `-50..+60 m` trên cả `cs2_build_road` và `cs2_connect_road`.
 - **Đọc toàn bộ control point đường cong (`roadGraphBezierControls`):** `cs2_road_graph` (`/city/road-graph`) trả thêm `control1` và `control2` cùng tọa độ 3D `start`/`end` cho từng đoạn (kể cả tuyến ngầm khi bật `allNets=true`).
 - **Công cụ lập tuyến Metro vuông góc bo cong (`cs2_plan_metro_route`):** Sinh sẵn chuỗi đoạn thẳng + góc cua 90° bo Bezier (mặc định bán kính `424 m`, độ sâu `-50 m`) trả về `buildArgs` để Agent truyền lần lượt vào `cs2_connect_road`.
@@ -43,60 +89,38 @@ Coding Agent / MCP Client
 
 ---
 
-## 2. Yêu cầu & Cài đặt (Build & Deploy)
+### 2. Hướng dẫn Build & Cấu hình thủ công
 
-### Yêu cầu môi trường
-- **Cities: Skylines II** (bản PC / Steam)
-- **.NET SDK** (hỗ trợ build `net472` / `net48` trên Windows)
-- **Node.js >= 18** (`npm`)
+**Yêu cầu:** Cities: Skylines II (PC / Steam) · .NET SDK (`net472`/`net48`) · Node.js >= 18.
 
-### Bước 1: Build & cài đặt Mod vào game
-
-Mặc định các file `.csproj` sẽ tự tìm đường dẫn game và copy DLL vào `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\`:
+#### Build & Deploy Mod vào game
+Mặc định các `.csproj` tự dò đường dẫn cài game và copy DLL vào `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\`:
 
 ```powershell
-# Build & deploy mod cầu nối chính (CS2MCP)
+# Mod chính bắt buộc
 dotnet build CS2MCP.Bridge/CS2MCP.Bridge.csproj -c Release
 
-# (Tùy chọn) Build & deploy thêm 2 mod hỗ trợ vòng xuyến và nâng cấp công trình
+# (Tùy chọn) 2 mod hỗ trợ vòng xuyến và nâng cấp công trình
 dotnet build bridges/RoundaboutBridge/RoundaboutBridge.csproj -c Release
 dotnet build bridges/UpgradeBridge/UpgradeBridge.csproj -c Release
 ```
 
-Nếu cài game ở ổ đĩa/thư mục khác, hoặc muốn build kiểm tra mà **không** ghi đè vào thư mục Mods của game:
-
+Chỉ định đường dẫn game khác hoặc build kiểm tra không copy vào `Mods`:
 ```powershell
 dotnet build CS2MCP.Bridge/CS2MCP.Bridge.csproj -c Release -p:GamePath="D:\Games\Cities Skylines II" -p:SkipDeploy=true
 ```
 
-### Bước 2: Build MCP Server
-
+#### Build MCP Server
 ```bash
 cd mcp-server
 npm install
 npm run build
 ```
 
-Sau bước này bạn sẽ có file chạy MCP tại `mcp-server/dist/index.js`.
+#### Khai báo MCP Server (`stdio`) trong Coding Agent
+Thay `<DUONG_DAN_REPO>` bằng đường dẫn tuyệt đối tới thư mục `cities-skylines-2-mcp` trên máy:
 
-### Bước 3: Biến môi trường tùy chọn (`mcp-server/.env.example`)
-- `CS2_BRIDGE_URL`: địa chỉ bridge chính (mặc định `http://127.0.0.1:8642`)
-- `CS2MCP_PORT`: đặt cho tiến trình game nếu muốn đổi cổng bridge khác `8642`
-- `CS2MCP_TOKEN`: mã bảo mật dùng chung gửi qua header `X-CS2MCP-Token` (chỉ bắt buộc khi biến này được set ở phía game)
-
----
-
-## 3. Hướng dẫn đưa vào Coding Agents (Claude Code, Antigravity, Cursor, Codex...)
-
-Để một Coding Agent có thể thao tác tốt trên thành phố của bạn, hãy kết hợp **2 việc**: (1) gắn MCP Server cho Agent gọi tool và (2) cho Agent đọc `AGENTS.md` + `docs/AI_AGENT_GUIDE.md` để nắm quy tắc an toàn và hệ tọa độ CS2.
-
-### Bước A — Khai báo MCP Server (`stdio`) cho Coding Agent
-
-Thay `<DUONG_DAN_REPO>` bằng đường dẫn tuyệt đối tới thư mục `cities-skylines-2-mcp` trên máy bạn (ví dụ `C:/tools/cities-skylines-2-mcp` hoặc `/Users/you/cities-skylines-2-mcp`):
-
-#### 1) Claude Code / Project dùng `.mcp.json`
-Repo đã có sẵn file [`.mcp.json`](.mcp.json) khi bạn mở trực tiếp thư mục repo này làm workspace. Nếu dùng từ thư mục dự án khác, thêm vào `.mcp.json`:
-
+- **Claude Code / `.mcp.json`** (hoặc dùng sẵn file [`.mcp.json`](.mcp.json) khi mở repo này):
 ```json
 {
   "mcpServers": {
@@ -108,9 +132,7 @@ Repo đã có sẵn file [`.mcp.json`](.mcp.json) khi bạn mở trực tiếp t
 }
 ```
 
-#### 2) Cursor / Antigravity / Claude Desktop / MCP Client chuẩn
-Thêm block sau vào file cấu hình MCP của ứng dụng (ví dụ `~/.cursor/mcp.json`, cấu hình MCP của Antigravity, hoặc `claude_desktop_config.json`):
-
+- **Cursor / Antigravity / Claude Desktop** (`~/.cursor/mcp.json`, cấu hình MCP của Antigravity, hoặc `claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
@@ -125,53 +147,18 @@ Thêm block sau vào file cấu hình MCP của ứng dụng (ví dụ `~/.curso
 }
 ```
 
-*(Nếu có đặt `CS2MCP_TOKEN` cho game, thêm `"CS2MCP_TOKEN": "your-secret"` vào mục `env`.)*
-
-#### 3) OpenAI Codex CLI (`~/.codex/config.toml`)
+- **OpenAI Codex CLI (`~/.codex/config.toml`):**
 ```toml
 [mcp_servers.cs2]
 command = "node"
 args = ["<DUONG_DAN_REPO>/mcp-server/dist/index.js"]
 ```
 
----
-
-### Bước B — Cách giao việc & Prompt mẫu gửi cho Coding Agent
-
-> **Mẹo quan trọng:** Khi mới mở phiên làm việc với Coding Agent:
-> - Mở **Cities: Skylines II** và load sẵn file save bạn muốn Agent thao tác.
-> - Nếu Agent mở trực tiếp thư mục `cities-skylines-2-mcp`, nhiều Agent (Codex, Claude Code, Antigravity...) sẽ tự đọc `AGENTS.md`. Nếu Agent chạy từ thư mục khác, hãy đính kèm hoặc nhắc Agent đọc 2 file `AGENTS.md` và `docs/AI_AGENT_GUIDE.md` ngay ở tin nhắn đầu.
-> - Nếu bạn có cài thêm **RoundaboutBridge (`:8643`)** và **UpgradeBridge (`:8644`)**, hãy nhắc Agent rằng 2 endpoint HTTP cục bộ này đang bật để Agent gọi khi cần đặt vòng xuyến hoặc đặt sub-building.
-
-#### Prompt mẫu 1 — Khởi tạo & Khám bệnh thành phố (nên dùng đầu tiên)
-```text
-Hãy đọc AGENTS.md và docs/AI_AGENT_GUIDE.md trước khi thao tác.
-Sau đó kiểm tra kết nối game bằng cs2_ping, cs2_game_state, kiểm tra popup (cs2_popups).
-Khảo sát tổng quan thành phố hiện tại (cs2_city_overview, cs2_budget, cs2_demand, cs2_notifications, cs2_traffic, cs2_vehicles) và tóm tắt cho tôi các vấn đề tồn đọng trước khi chỉnh sửa bất cứ thứ gì.
-```
-
-#### Prompt mẫu 2 — Giao việc xây dựng an toàn (có Backup & Dry-run)
-```text
-Hãy tuân thủ quy trình trong AGENTS.md và docs/AI_AGENT_GUIDE.md:
-1. Pause game và lưu một bản backup save trước khi sửa.
-2. Kiểm tra prefab, địa hình và đồ thị mạng lưới hiện có (allNets=true nếu làm đường ngầm/metro).
-3. Luôn dryRun=true trước với các lệnh hỗ trợ dryRun.
-4. Thực hiện tuần tự [mô tả mục tiêu bạn muốn làm: ví dụ "mở rộng mạng lưới metro / giảm kẹt xe tại nút giao X / thêm khu dân cư mới"], sau đó kiểm tra lại bằng cs2_notifications, cs2_traffic và cs2_screenshot rồi pause game lại.
-```
-
-#### Prompt mẫu 3 — Khi có dùng thêm Companion Bridges (`8643` / `8644`)
-```text
-Ngoài MCP server chính (`cs2`), trên máy đang chạy thêm 2 HTTP bridge của game:
-- RoundaboutBridge: http://127.0.0.1:8643 (/ping, /prefabs, /junctions, POST /roundabout, POST /roundabout/remove)
-- UpgradeBridge: http://127.0.0.1:8644 (/ping, /buildings/upgradeable, /upgrades, POST /upgrade/place)
-Hãy xem phần hướng dẫn cho 2 bridge này trong docs/AI_AGENT_GUIDE.md và dùng dryRun=true trước khi đặt nâng cấp công trình hoặc vòng xuyến.
-```
+*(Biến môi trường tùy chọn trong `mcp-server/.env.example`: `CS2_BRIDGE_URL`, `CS2MCP_PORT`, `CS2MCP_TOKEN`.)*
 
 ---
 
-## 4. Danh sách đầy đủ Tools & Endpoints
-
-### 84 MCP Tools (`mcp-server`)
+### 3. Danh sách 84 MCP Tools & Companion Endpoints
 
 <details>
 <summary>Kiểm tra, Đọc dữ liệu & Camera (27 tools)</summary>
@@ -261,21 +248,14 @@ Hãy xem phần hướng dẫn cho 2 bridge này trong docs/AI_AGENT_GUIDE.md v�
 
 </details>
 
-### Companion HTTP Bridges (gọi trực tiếp qua localhost)
-- **RoundaboutBridge (`http://127.0.0.1:8643`):**
-  - `GET /ping` · `GET /prefabs` · `GET /junctions?x&z&radius`
-  - `POST /roundabout?index&version&prefab[&dryRun=true][&force=true]` · `POST /roundabout/remove?index&version`
-- **UpgradeBridge (`http://127.0.0.1:8644`):**
-  - `GET /ping` · `GET /buildings/upgradeable[?x&z&radius]` · `GET /upgrades?owner=X:V` (hoặc `index=&version=`)
-  - `POST /upgrade/place?owner=X:V&prefab=NAME[&x&z&rotation&snap=auto|owner|road|none&dryRun=true]`
-
-Chi tiết quy trình, đơn vị tọa độ (`1 ô zone = 8 m`, độ sâu tối đa `6 ô = 48 m`) và mẹo tránh lỗi xem trong [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md).
+**Companion HTTP Bridges (gọi trực tiếp qua localhost):**
+- **RoundaboutBridge (`http://127.0.0.1:8643`):** `GET /ping` · `GET /prefabs` · `GET /junctions?x&z&radius` · `POST /roundabout?index&version&prefab[&dryRun=true][&force=true]` · `POST /roundabout/remove?index&version`
+- **UpgradeBridge (`http://127.0.0.1:8644`):** `GET /ping` · `GET /buildings/upgradeable[?x&z&radius]` · `GET /upgrades?owner=X:V` · `POST /upgrade/place?owner=X:V&prefab=NAME[&x&z&rotation&snap=auto|owner|road|none&dryRun=true]`
 
 ---
 
-## 5. Kiểm thử & Xử lý lỗi thường gặp
+### 4. Kiểm thử & Xử lý lỗi thường gặp
 
-### Chạy test kiểm tra repo
 ```powershell
 # Biên dịch TypeScript + chạy unit test MCP & route planner (không cần mở game)
 cd mcp-server && npm test
@@ -289,7 +269,6 @@ dotnet build bridges/RoundaboutBridge/RoundaboutBridge.csproj -c Release -p:Skip
 dotnet build bridges/UpgradeBridge/UpgradeBridge.csproj -c Release -p:SkipDeploy=true
 ```
 
-### Lỗi thường gặp
 - **Game không nhận mod:** Kiểm tra `.dll` đã có trong `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\CS2MCP` (và `RoundaboutBridge` / `UpgradeBridge` nếu dùng) và kiểm tra file log của game có dòng mở cổng `8642` / `8643` / `8644`.
 - **`cs2_connect_road` báo chưa hỗ trợ cubic Bezier:** Kiểm tra `cs2_ping` xem có `"cubicNetworkCurves"` trong `features` chưa; build lại `CS2MCP.Bridge` và khởi động lại Cities: Skylines II để nạp DLL mới.
 - **Ảnh chụp `cs2_screenshot` bị chế độ viền trắng (white outline):** Đảm bảo không đang mở bảng công cụ xây đường trong giao diện game.
