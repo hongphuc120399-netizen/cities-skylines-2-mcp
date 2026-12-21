@@ -1,227 +1,301 @@
-# CS2MCP — An MCP Server for Cities: Skylines II
+# Cities: Skylines II MCP (`cities-skylines-2-mcp`)
 
-**English** | [简体中文](README.CHS.md)
+Bộ cầu nối **MCP (Model Context Protocol) + HTTP Mod** cho phép các **Coding Agent / AI Assistant** (Claude Code, Antigravity, Codex, Cursor, Windsurf, Claude Desktop, v.v.) trực tiếp **đọc dữ liệu, phân tích giao thông, quy hoạch và xây dựng** trong game **Cities: Skylines II** đang chạy.
 
-Give Claude (or any MCP client) **full control** over a running Cities: Skylines II game: read city data, drive the camera and take screenshots, build roads and buildings, paint zones, manage finances and policies, and control simulation time.
+> **Ghi công dự án gốc (Upstream):** Mở rộng từ [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (giấy phép Apache-2.0).  
+> Tài liệu dành riêng cho AI Agent: [`AGENTS.md`](AGENTS.md) · [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md) · Bản tiếng Trung gốc (upstream): [`README.CHS.md`](README.CHS.md)
 
-## Architecture
+---
 
+## 1. Cấu trúc hệ thống & Tính năng mở rộng
+
+```text
+Coding Agent / MCP Client
+   │
+   ├── MCP (stdio) ──▶ mcp-server/dist/index.js (84 tools cs2_* + bộ lập tuyến metro)
+   │                      │
+   │                      ▼ HTTP http://127.0.0.1:8642
+   │                   CS2MCP.Bridge (Mod chính chạy trong Cities: Skylines II)
+   │
+   └── HTTP trực tiếp (tùy chọn, dùng cho Coding Agent khi cần)
+         ├── http://127.0.0.1:8643  RoundaboutBridge (kiểm tra nút giao & đặt/gỡ vòng xuyến)
+         └── http://127.0.0.1:8644  UpgradeBridge    (tra cứu & đặt sub-building / nâng cấp công trình)
 ```
-Claude Code / Claude Desktop (any MCP client)
-      │  MCP (stdio)
-      ▼
-cs2-mcp  (mcp-server/, Node.js process)
-      │  HTTP, localhost-only 127.0.0.1:8642
-      ▼
-CS2MCP bridge mod  (CS2MCP.Bridge/, inside the game process)
-      │  all ECS reads/writes run on the simulation main thread
-      ▼
-Cities: Skylines II
-```
 
-- **In-game mod** (C#): runs a minimal HTTP server on a `TcpListener` bound to 127.0.0.1 inside the game process. Requests are queued by listener threads and executed on the simulation main thread by an ECS system registered at `SystemUpdatePhase.UIUpdate` (works while paused). Construction goes through a custom `ToolBaseSystem` using the game's native definition/validation/apply pipeline; demolition goes through the bulldozer pipeline — no entity mutations that bypass game validation.
-- **MCP server** (TypeScript): translates MCP tool calls into HTTP requests against the bridge mod, over stdio transport.
+| Thư mục / Tệp | Giao thức / Cổng | Chức năng |
+|---|---|---|
+| `CS2MCP.Bridge/` | HTTP `127.0.0.1:8642` | Mod cầu nối chính dùng trực tiếp ECS & `ToolSystem` của CS2 (có kiểm tra va chạm, trừ tiền thật như người chơi) |
+| `mcp-server/` | MCP (`stdio`) | Server TypeScript cung cấp **84 `cs2_*` tools** và planner `cs2_plan_metro_route` |
+| `bridges/RoundaboutBridge/` | HTTP `127.0.0.1:8643` | *(Tùy chọn)* Quét nút giao, đặt hoặc xóa preset vòng xuyến qua `ObjectToolSystem` |
+| `bridges/UpgradeBridge/` | HTTP `127.0.0.1:8644` | *(Tùy chọn)* Liệt kê công trình nâng cấp được, xem danh sách module/sub-building và đặt nâng cấp |
+| `AGENTS.md` | — | Checklist & quy tắc an toàn ngắn gọn để AI Agent tự đọc khi vào workspace |
+| `docs/AI_AGENT_GUIDE.md` | — | Sổ tay vận hành chi tiết cho AI Agent (tọa độ, đường cong, metro, cảng, xử lý lỗi) |
+| `tests/` | — | Bộ test hồi quy (`mcp-server` + `tests/bridge-regressions.ps1`) |
 
-## Requirements
+### Điểm nâng cấp so với bản gốc
+- **Đường cong Bezier bậc 3 & hầm sâu (`cubicNetworkCurves`):** `cs2_connect_road` (`/build/road/connect`) hỗ trợ thêm điểm điều khiển cubic Bezier (`c1x`, `c1z`, `c2x`, `c2z`) ngoài quadratic (`cx`, `cz`), cùng giới hạn cao độ mở rộng `-50..+60 m` trên cả `cs2_build_road` và `cs2_connect_road`.
+- **Đọc toàn bộ control point đường cong (`roadGraphBezierControls`):** `cs2_road_graph` (`/city/road-graph`) trả thêm `control1` và `control2` cùng tọa độ 3D `start`/`end` cho từng đoạn (kể cả tuyến ngầm khi bật `allNets=true`).
+- **Công cụ lập tuyến Metro vuông góc bo cong (`cs2_plan_metro_route`):** Sinh sẵn chuỗi đoạn thẳng + góc cua 90° bo Bezier (mặc định bán kính `424 m`, độ sâu `-50 m`) trả về `buildArgs` để Agent truyền lần lượt vào `cs2_connect_road`.
+- **Companion Bridges portable (`RoundaboutBridge`, `UpgradeBridge`):** `.csproj` tự tìm thư mục cài đặt game (`CS2_PATH`, `CSII_INSTALLATIONPATH` hoặc thư mục Steam phổ biến), không gắn cứng đường dẫn cá nhân.
 
-- Windows + Cities: Skylines II (Steam)
-- .NET SDK 8.0+ (to build the mod)
-- Node.js 18+ (to run the MCP server)
+---
 
-## Build & Install
+## 2. Yêu cầu & Cài đặt (Build & Deploy)
+
+### Yêu cầu môi trường
+- **Cities: Skylines II** (bản PC / Steam)
+- **.NET SDK** (hỗ trợ build `net472` / `net48` trên Windows)
+- **Node.js >= 18** (`npm`)
+
+### Bước 1: Build & cài đặt Mod vào game
+
+Mặc định các file `.csproj` sẽ tự tìm đường dẫn game và copy DLL vào `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\`:
 
 ```powershell
-# 1. Build the in-game mod (auto-deploys to the game's local Mods folder)
-dotnet build CS2MCP.Bridge\CS2MCP.Bridge.csproj
+# Build & deploy mod cầu nối chính (CS2MCP)
+dotnet build CS2MCP.Bridge/CS2MCP.Bridge.csproj -c Release
 
-# 2. Build the MCP server
+# (Tùy chọn) Build & deploy thêm 2 mod hỗ trợ vòng xuyến và nâng cấp công trình
+dotnet build bridges/RoundaboutBridge/RoundaboutBridge.csproj -c Release
+dotnet build bridges/UpgradeBridge/UpgradeBridge.csproj -c Release
+```
+
+Nếu cài game ở ổ đĩa/thư mục khác, hoặc muốn build kiểm tra mà **không** ghi đè vào thư mục Mods của game:
+
+```powershell
+dotnet build CS2MCP.Bridge/CS2MCP.Bridge.csproj -c Release -p:GamePath="D:\Games\Cities Skylines II" -p:SkipDeploy=true
+```
+
+### Bước 2: Build MCP Server
+
+```bash
 cd mcp-server
 npm install
 npm run build
 ```
 
-The mod deploys to `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Mods\CS2MCP\` and loads automatically on game start — no Paradox Mods publishing required. To disable it temporarily, rename the folder to `.CS2MCP`.
+Sau bước này bạn sẽ có file chạy MCP tại `mcp-server/dist/index.js`.
 
-### Game path configuration
+### Bước 3: Biến môi trường tùy chọn (`mcp-server/.env.example`)
+- `CS2_BRIDGE_URL`: địa chỉ bridge chính (mặc định `http://127.0.0.1:8642`)
+- `CS2MCP_PORT`: đặt cho tiến trình game nếu muốn đổi cổng bridge khác `8642`
+- `CS2MCP_TOKEN`: mã bảo mật dùng chung gửi qua header `X-CS2MCP-Token` (chỉ bắt buộc khi biến này được set ở phía game)
 
-Building the mod references assemblies from the game folder. Resolution order (first match wins):
+---
 
-1. Command line: `dotnet build -p:GamePath="X:\...\Cities Skylines II"`
-2. **`CS2_PATH`** environment variable
-3. `CSII_INSTALLATIONPATH` environment variable (set by the official modding toolchain)
-4. Auto-probing of common Steam library locations (`C:\Program Files (x86)\Steam`, `Steam` / `SteamLibrary` on common drive letters)
+## 3. Hướng dẫn đưa vào Coding Agents (Claude Code, Antigravity, Cursor, Codex...)
 
-If the game cannot be found the build fails with a clear error. Example:
+Để một Coding Agent có thể thao tác tốt trên thành phố của bạn, hãy kết hợp **2 việc**: (1) gắn MCP Server cho Agent gọi tool và (2) cho Agent đọc `AGENTS.md` + `docs/AI_AGENT_GUIDE.md` để nắm quy tắc an toàn và hệ tọa độ CS2.
 
-```powershell
-setx CS2_PATH "D:\Steam\steamapps\common\Cities Skylines II"
-```
+### Bước A — Khai báo MCP Server (`stdio`) cho Coding Agent
 
-### Runtime environment variables (.env supported)
+Thay `<DUONG_DAN_REPO>` bằng đường dẫn tuyệt đối tới thư mục `cities-skylines-2-mcp` trên máy bạn (ví dụ `C:/tools/cities-skylines-2-mcp` hoặc `/Users/you/cities-skylines-2-mcp`):
 
-The MCP server loads `mcp-server/.env` via [dotenv](https://github.com/motdotla/dotenv) (see `.env.example`):
-
-| Variable | Scope | Default | Description |
-|---|---|---|---|
-| `CS2_BRIDGE_URL` | MCP server | `http://127.0.0.1:8642` | Address of the bridge mod |
-| `CS2MCP_PORT` | game process | `8642` | Bridge listen port (change both together) |
-| `CS2MCP_TOKEN` | game process **and** MCP server | *(unset)* | Optional shared secret sent as `X-CS2MCP-Token`; when set for the game, every route except `/ping` requires it. Independently, requests with an `Origin` header or a non-loopback `Host` are always rejected, and state-changing routes require POST |
-| `CS2_PATH` | build time | auto-probed | Game install folder |
-
-## Using with Claude
-
-**Claude Code**: [.mcp.json](.mcp.json) in the repository root registers the `cs2` server — just open Claude Code in the project directory (it asks for trust on first use). To register from another directory:
-
-```powershell
-claude mcp add cs2 -- node <repo-path>\mcp-server\dist\index.js
-```
-
-**Claude Desktop** (`claude_desktop_config.json`):
+#### 1) Claude Code / Project dùng `.mcp.json`
+Repo đã có sẵn file [`.mcp.json`](.mcp.json) khi bạn mở trực tiếp thư mục repo này làm workspace. Nếu dùng từ thư mục dự án khác, thêm vào `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
     "cs2": {
       "command": "node",
-      "args": ["<repo-path>\\mcp-server\\dist\\index.js"]
+      "args": ["<DUONG_DAN_REPO>/mcp-server/dist/index.js"]
     }
   }
 }
 ```
 
-Start the game, load a save, then ask Claude: "How are my city's finances?", "Zone a residential area by the river", "Build a road connecting the industrial area to the highway".
+#### 2) Cursor / Antigravity / Claude Desktop / MCP Client chuẩn
+Thêm block sau vào file cấu hình MCP của ứng dụng (ví dụ `~/.cursor/mcp.json`, cấu hình MCP của Antigravity, hoặc `claude_desktop_config.json`):
 
-## Tool Reference (62 tools)
+```json
+{
+  "mcpServers": {
+    "cities-skylines-2": {
+      "command": "node",
+      "args": ["<DUONG_DAN_REPO>/mcp-server/dist/index.js"],
+      "env": {
+        "CS2_BRIDGE_URL": "http://127.0.0.1:8642"
+      }
+    }
+  }
+}
+```
 
-**State & view**
+*(Nếu có đặt `CS2MCP_TOKEN` cho game, thêm `"CS2MCP_TOKEN": "your-secret"` vào mục `env`.)*
 
-| Tool | Description |
+#### 3) OpenAI Codex CLI (`~/.codex/config.toml`)
+```toml
+[mcp_servers.cs2]
+command = "node"
+args = ["<DUONG_DAN_REPO>/mcp-server/dist/index.js"]
+```
+
+---
+
+### Bước B — Cách giao việc & Prompt mẫu gửi cho Coding Agent
+
+> **Mẹo quan trọng:** Khi mới mở phiên làm việc với Coding Agent:
+> - Mở **Cities: Skylines II** và load sẵn file save bạn muốn Agent thao tác.
+> - Nếu Agent mở trực tiếp thư mục `cities-skylines-2-mcp`, nhiều Agent (Codex, Claude Code, Antigravity...) sẽ tự đọc `AGENTS.md`. Nếu Agent chạy từ thư mục khác, hãy đính kèm hoặc nhắc Agent đọc 2 file `AGENTS.md` và `docs/AI_AGENT_GUIDE.md` ngay ở tin nhắn đầu.
+> - Nếu bạn có cài thêm **RoundaboutBridge (`:8643`)** và **UpgradeBridge (`:8644`)**, hãy nhắc Agent rằng 2 endpoint HTTP cục bộ này đang bật để Agent gọi khi cần đặt vòng xuyến hoặc đặt sub-building.
+
+#### Prompt mẫu 1 — Khởi tạo & Khám bệnh thành phố (nên dùng đầu tiên)
+```text
+Hãy đọc AGENTS.md và docs/AI_AGENT_GUIDE.md trước khi thao tác.
+Sau đó kiểm tra kết nối game bằng cs2_ping, cs2_game_state, kiểm tra popup (cs2_popups).
+Khảo sát tổng quan thành phố hiện tại (cs2_city_overview, cs2_budget, cs2_demand, cs2_notifications, cs2_traffic, cs2_vehicles) và tóm tắt cho tôi các vấn đề tồn đọng trước khi chỉnh sửa bất cứ thứ gì.
+```
+
+#### Prompt mẫu 2 — Giao việc xây dựng an toàn (có Backup & Dry-run)
+```text
+Hãy tuân thủ quy trình trong AGENTS.md và docs/AI_AGENT_GUIDE.md:
+1. Pause game và lưu một bản backup save trước khi sửa.
+2. Kiểm tra prefab, địa hình và đồ thị mạng lưới hiện có (allNets=true nếu làm đường ngầm/metro).
+3. Luôn dryRun=true trước với các lệnh hỗ trợ dryRun.
+4. Thực hiện tuần tự [mô tả mục tiêu bạn muốn làm: ví dụ "mở rộng mạng lưới metro / giảm kẹt xe tại nút giao X / thêm khu dân cư mới"], sau đó kiểm tra lại bằng cs2_notifications, cs2_traffic và cs2_screenshot rồi pause game lại.
+```
+
+#### Prompt mẫu 3 — Khi có dùng thêm Companion Bridges (`8643` / `8644`)
+```text
+Ngoài MCP server chính (`cs2`), trên máy đang chạy thêm 2 HTTP bridge của game:
+- RoundaboutBridge: http://127.0.0.1:8643 (/ping, /prefabs, /junctions, POST /roundabout, POST /roundabout/remove)
+- UpgradeBridge: http://127.0.0.1:8644 (/ping, /buildings/upgradeable, /upgrades, POST /upgrade/place)
+Hãy xem phần hướng dẫn cho 2 bridge này trong docs/AI_AGENT_GUIDE.md và dùng dryRun=true trước khi đặt nâng cấp công trình hoặc vòng xuyến.
+```
+
+---
+
+## 4. Danh sách đầy đủ Tools & Endpoints
+
+### 84 MCP Tools (`mcp-server`)
+
+<details>
+<summary>Kiểm tra, Đọc dữ liệu & Camera (27 tools)</summary>
+
+| Tool | Chức năng |
 |---|---|
-| `cs2_ping` | Bridge liveness, mod version, game mode (responds even while loading) |
-| `cs2_game_state` | Mode, city name, pause/speed, in-game date & time |
-| `cs2_city_overview` | Population, happiness, health, money, XP, date |
-| `cs2_screenshot` | Current view as PNG (end-of-frame capture, default 1280px wide) |
-| `cs2_get_camera` / `cs2_set_camera` | Camera read/write (pivot/angles/zoom) — combined with screenshots, the AI's own eyes |
+| `cs2_ping` | Kiểm tra kết nối bridge, `gameMode`, trạng thái loading và `features` đang bật |
+| `cs2_game_state` | Trạng thái game (`MainMenu`/`Game`/`Editor`), pause, tốc độ chạy, ngày/giờ trong game |
+| `cs2_city_overview` | Dân số, ngân sách, thu/chi, chỉ số hạnh phúc, việc làm |
+| `cs2_demand` | Nhu cầu RCI & kho bãi cùng các yếu tố kéo tăng/giảm nhu cầu |
+| `cs2_budget` | Chi tiết các khoản thu và chi ngân sách |
+| `cs2_city_services` | Công suất điện, nước/nước thải, y tế, giáo dục, cảnh sát, cứu hỏa, rác, viễn thông |
+| `cs2_labor` | Thống kê lao động theo trình độ học vấn và số lượng việc làm |
+| `cs2_statistics` | Lịch sử các chỉ số thành phố theo thời gian |
+| `cs2_notifications` | Toàn bộ icon cảnh báo trên bản đồ (`Pathfind Failed`, thiếu điện, nước...) và entity liên quan |
+| `cs2_traffic` | Lưu lượng giao thông toàn thành phố, điểm nghẽn và các đoạn đường kẹt nhất |
+| `cs2_vehicles` | Thống kê xe đang lưu thông, điểm đầu hàng xe bị chặn và vòng lặp gridlock |
+| `cs2_road_graph` | Đồ thị đoạn đường & nút giao (kèm `control1`/`control2`, lưu lượng); bật `allNets=true` để xem cả đường ray, ống, metro |
+| `cs2_production` | Sản lượng sản xuất, tiêu thụ nội địa, xuất/nhập khẩu và tồn kho theo từng loại tài nguyên |
+| `cs2_resources` | Lưới tài nguyên thiên nhiên (đất màu mỡ, quặng, dầu, rừng, cá) và các cụm trữ lượng cao |
+| `cs2_terrain` | Bản đồ độ cao địa hình và độ sâu mặt nước |
+| `cs2_gridmap` | Các lớp dữ liệu lưới của game (giá đất, ô nhiễm đất/không khí, tiếng ồn, độ hấp dẫn, nước ngầm) |
+| `cs2_zoning` | Thống kê các ô phân khu (đã lấp đầy vs còn trống theo loại zone) |
+| `cs2_list_zones` | Liệt kê các loại zone có thể vẽ |
+| `cs2_list_buildings` | Danh sách công trình đã đặt kèm tọa độ và prefab |
+| `cs2_buildings_near` | Tìm công trình xung quanh tọa độ `(x, z)` |
+| `cs2_list_roads` | Danh sách đoạn đường kèm prefab và tọa độ hai đầu |
+| `cs2_list_objects` | Cây cối và vật thể trang trí độc lập |
+| `cs2_inspect` | Soi chi tiết một entity bất kỳ theo `index:version` |
+| `cs2_find_prefabs` | Tìm tên prefab chính xác theo danh mục (`building`, `road`, `net`, `zone`...) |
+| `cs2_prefab_info` | Kích thước lô đất, giá tiền của building hoặc bề rộng/layer của mạng lưới đường/ray |
+| `cs2_get_camera` | Lấy tọa độ, góc xoay và mức zoom hiện tại của camera |
+| `cs2_screenshot` | Chụp ảnh màn hình game hiện tại (PNG/JPEG) |
 
-**City data**
+</details>
 
-| Tool | Description |
+<details>
+<summary>Xây dựng, Phân lô, Quận & Mua ô bản đồ (27 tools)</summary>
+
+| Tool | Chức năng |
 |---|---|
-| `cs2_demand` | RCI demand + demand factors (internal 0-255 scale; refreshes only while simulating) |
-| `cs2_budget` | Budget breakdown: 14 income / 15 expense sources |
-| `cs2_city_services` | Electricity, water & sewage, garbage status |
-| `cs2_labor` | Employment, unemployment, jobs by education level, age structure |
-| `cs2_statistics` | Time series for 60+ statistics (32 samples per in-game day) |
-| `cs2_terrain` | Whole-map heightmap + water depth grid |
-| `cs2_gridmap` | Native cell-map layers: land value, ground/air/noise pollution, ground water |
-| `cs2_zoning` | Zoning summary (occupied/empty per zone type) |
-| `cs2_notifications` | All in-world warning icons (no power/water, abandoned...) with target entities |
-| `cs2_traffic` | City-wide traffic flow, worst roads (flow %, volume, four daily periods) and traffic bottlenecks, with the game's own numbers |
-| `cs2_vehicles` | Census of driving vehicles by type and destination, what stopped vehicles wait for, the queue heads holding traffic up and any gridlock loops |
-| `cs2_road_graph` | Road segments of an area with their junctions, direction, flow and traffic lights (optionally every network, incl. station tracks) |
-| `cs2_production` | Economy > Production tab per resource: production, consumption (company inputs, households, commerce/industry/offices, upkeep), surplus or deficit, import/export, storage and capacity |
-| `cs2_resources` | Natural resource grid (fertility, ore, oil, fish from the game's cell map; forest from tree wood) with totals and the richest clusters |
-| `cs2_inspect` | Single-entity detail (residents/employees/status flags) |
+| `cs2_place_building` | Đặt công trình tại tọa độ `(x, z)` với góc xoay trục Y `rotation` (độ) |
+| `cs2_place_roadside` | Đặt công trình bám sát mặt đường (`road`, `side`, `t`, `gap`, `dryRun`) |
+| `cs2_place_shoreline` | Đặt công trình ven bờ (cảng hàng hóa/hành khách, trạm bơm/xả nước) tự bắt mép nước (`dryRun`) |
+| `cs2_build_road` | Xây một đoạn đường thẳng hoặc cong với tùy chọn cao độ `-50..+60 m` |
+| `cs2_connect_road` | Nối đường/ray bắt điểm vào nút giao/đoạn sẵn có hoặc điểm tự do; hỗ trợ `cx`/`cz`, cubic `c1x`/`c1z`/`c2x`/`c2z`, cao độ `-50..+60 m`, `dryRun` |
+| `cs2_plan_metro_route` | Lập kế hoạch tuyến metro trục X/Z với góc cua 90° bo cubic Bezier (mặc định bán kính `424 m`, cao độ `-50 m`) |
+| `cs2_build_grid` | Xây cả mạng lưới đường bàn cờ & phân lô bất đồng bộ trên server (`major`/`medium`/`minor`, `exclude`, `water=bridge\|skip`, `dryRun`) |
+| `cs2_grid_status` / `cs2_cancel_grid` | Theo dõi tiến độ hoặc hủy tác vụ `cs2_build_grid` đang chạy |
+| `cs2_tool_status` | Trạng thái `ToolSystem` đang hoạt động và bộ đếm watchdog |
+| `cs2_upgrade_road` | Gắn cờ nâng cấp trên đường |
+| `cs2_replace_road` | Đổi loại đường tại chỗ (mở rộng làn, đổi đường 1 chiều, thêm ray tram...) |
+| `cs2_replace_net` | Nâng cấp đường/ray cùng họ tại chỗ (ví dụ ray đơn sang ray đôi, ray metro; `dryRun`, tối đa 30 đoạn) |
+| `cs2_set_junction_control` | Chỉnh đèn tín hiệu, bỏ đèn, biển dừng mọi hướng hoặc mặc định cho nút giao |
+| `cs2_zone_area` | Tô phân lô theo hình chữ nhật hoặc hình vuông quanh tâm (`overwrite`) |
+| `cs2_specialized_area` | Liệt kê, đặt trụ sở và vẽ đa giác khu công nghiệp chuyên biệt (`agriculture`, `forestry`, `ore`, `oil`, `fish`) |
+| `cs2_demolish` | Phá bỏ công trình, đoạn đường hoặc mạng lưới |
+| `cs2_list_districts` / `cs2_district_detail` | Liệt kê quận và xem dân số, công trình, chính sách của quận |
+| `cs2_create_district` / `cs2_reshape_district` / `cs2_rename_district` / `cs2_delete_district` | Tạo quận, vẽ lại đa giác, đổi tên hoặc xóa quận |
+| `cs2_district_policies` / `cs2_set_district_policy` | Xem và bật/tắt chính sách cấp quận |
+| `cs2_tiles_info` / `cs2_list_map_tiles` / `cs2_buy_map_tiles` | Kiểm tra ô bản đồ và mua mở rộng đất |
 
-**Construction**
+</details>
 
-| Tool | Description |
+<details>
+<summary>Giao thông công cộng, Kinh tế, Mô phỏng & Popup (30 tools)</summary>
+
+| Tool | Chức năng |
 |---|---|
-| `cs2_find_prefabs` | Search building/road/network/tree prefabs by name |
-| `cs2_place_building` | Place buildings/trees (terrain-sampled height, rotation, native validation) |
-| `cs2_build_road` | Any network segment: straight / curved via `cx,cz` / elevated via `e1,e2` (bridges, ramps) |
-| `cs2_upgrade_road` | Road upgrades: grass/trees/wide sidewalk/sound barrier/parking/lighting/median |
-| `cs2_set_junction_control` | Set a junction to traffic lights, no lights, an all-way stop or the game default (the intersection tools' node upgrades) |
-| `cs2_replace_road` | Change the road type of existing segments in place (the road tool's Replace mode): widen a highway, make a street one-way |
-| `cs2_replace_net` | Upgrade road or track segments in place to another prefab of the same family (e.g. Twoway Train Track to Double Train Track, subway tracks); per-segment validation, dryRun, max 30 |
-| `cs2_connect_road` | Build a road or track whose ends snap to existing junctions or split existing segments (like the road tool's snapping), optionally raised or lowered |
-| `cs2_build_grid` / `cs2_grid_status` / `cs2_cancel_grid` | Build a whole street grid (major/medium/minor lines, exclusion circles, skip existing roads, water bridging, optional zoning that spares occupied cells) as one background job; poll its progress, cancel it. `dryRun` previews the plan |
-| `cs2_tool_status` | Active build tool, pending stages and watchdog recovery counts |
-| `cs2_prefab_info` | Footprint, size, placement rules and cost of a building, or width and layers of a network |
-| `cs2_place_shoreline` | Place a harbor, pump or other shoreline building on the water's edge, snapped like the game's placement tool |
-| `cs2_place_roadside` | Place a station, depot or service building flush against a road segment, facing it |
-| `cs2_specialized_area` | List specialized-industry placeholders and existing extractor areas, or place an agriculture/forestry/ore/oil/fish placeholder building against a road (with the extractor building the game picks for it, plus its extractor area), and draw or redraw its extractor area as a polygon like the game's area tool (shape, overlap and distance from the building checked by the game) |
-| `cs2_buildings_near` | Buildings around a point with kind, footprint and facing, to find free spots or what to clear |
-| `cs2_zone_area` / `cs2_list_zones` | Paint rectangular zoning (`None` to clear) and list zone types |
-| `cs2_demolish` | Demolish buildings/segments/trees/districts (bulldozer pipeline) |
-| `cs2_list_buildings` / `cs2_list_roads` / `cs2_list_objects` | Entity listings (ids, coordinates) |
+| `cs2_list_transit_stops` | Liệt kê các trạm dừng bus/tram đã đặt và danh sách prefab trạm |
+| `cs2_place_transit_stop` | Gắn trạm dừng bus hoặc tram vào lề đường gần `(x, z)` hoặc đoạn `road` chỉ định |
+| `cs2_list_transit_lines` | Liệt kê các tuyến vận tải công cộng, trạm dừng, số xe hoạt động và lượng khách |
+| `cs2_create_transit_line` | Tạo tuyến bus/tram/metro/tàu hỏa (bridge chờ game tự kiểm tra pathfinding qua từng trạm) |
+| `cs2_delete_transit_line` | Xóa một tuyến vận tải công cộng |
+| `cs2_create_route` | Tạo tuyến máy bay hoặc tuyến chở hàng kết nối ngoại thành/cảng/ga |
+| `cs2_line_policies` / `cs2_set_line_policy` | Xem hoặc chỉnh chính sách/giá vé/ca ngày-đêm của tuyến |
+| `cs2_line_vehicles` / `cs2_set_line_vehicles` | Kiểm tra hoặc đổi số lượng/mẫu xe trên tuyến |
+| `cs2_get_taxes` / `cs2_set_tax` / `cs2_resource_tax` | Xem thuế, chỉnh thuế theo zone/học vấn hoặc thuế/trợ cấp theo loại hàng công nghiệp |
+| `cs2_service_budgets` / `cs2_set_service_budget` | Xem và chỉnh ngân sách vận hành từng dịch vụ công |
+| `cs2_get_fees` / `cs2_set_fee` | Xem và chỉnh mức phí dịch vụ (điện, nước, đỗ xe...) |
+| `cs2_get_loan` / `cs2_set_loan` | Kiểm tra và vay/trả nợ ngân sách |
+| `cs2_policies` / `cs2_set_policy` | Liệt kê và bật/tắt chính sách toàn thành phố |
+| `cs2_set_simulation` / `cs2_run_simulation` / `cs2_wait_simulation` | Pause, chỉnh tốc độ chạy, chạy mô phỏng N giờ trong game hoặc đợi khoảng thời gian |
+| `cs2_set_camera` | Di chuyển góc nhìn camera tới tọa độ/góc xoay/zoom chỉ định |
+| `cs2_popups` / `cs2_dismiss_popups` / `cs2_set_popups` | Kiểm tra, đóng hộp thoại đang chặn hoặc bật tự động đóng popup |
+| `cs2_save_game` | Lưu thành phố thành file `.cok` |
 
-`cs2_zone_area` accepts either all four rectangle coordinates (`x1`, `z1`, `x2`, `z2`),
-or a center (`x`, `z`) and `radius` (square half-size, default 32 m). The center mode
-selects a square, not a circle. Existing zoning is replaced by default; use
-`overwrite=false` to paint only unzoned cells. `zone="None"` always clears existing zoning.
+</details>
 
-Grid zoning uses the game's temporary-block/apply flow and preserves occupied and
-excluded cells. Status reports `cellsSubmitted` as the number of requested cell edits,
-not a confirmed growth count. Grid jobs fail when a different city is loaded. A road
-operation whose result is unknown is not retried automatically; inspect it before retrying.
-`cs2_connect_road dryRun=true` previews snapping without building.
+### Companion HTTP Bridges (gọi trực tiếp qua localhost)
+- **RoundaboutBridge (`http://127.0.0.1:8643`):**
+  - `GET /ping` · `GET /prefabs` · `GET /junctions?x&z&radius`
+  - `POST /roundabout?index&version&prefab[&dryRun=true][&force=true]` · `POST /roundabout/remove?index&version`
+- **UpgradeBridge (`http://127.0.0.1:8644`):**
+  - `GET /ping` · `GET /buildings/upgradeable[?x&z&radius]` · `GET /upgrades?owner=X:V` (hoặc `index=&version=`)
+  - `POST /upgrade/place?owner=X:V&prefab=NAME[&x&z&rotation&snap=auto|owner|road|none&dryRun=true]`
 
-Regression checks: `cd mcp-server && npm test`; from the repository root,
-`pwsh -File tests/bridge-regressions.ps1` checks grid planning without starting the game.
+Chi tiết quy trình, đơn vị tọa độ (`1 ô zone = 8 m`, độ sâu tối đa `6 ô = 48 m`) và mẹo tránh lỗi xem trong [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md).
 
-**Finance & policy**
+---
 
-| Tool | Description |
-|---|---|
-| `cs2_get_taxes` / `cs2_set_tax` | Tax rates for the four zone classes (clamped to game limits) |
-| `cs2_resource_tax` | Read or set the industrial tax rate of one produced resource (e.g. Minerals), or list them all |
-| `cs2_policies` / `cs2_set_policy` | City policies (with localized names) |
-| `cs2_service_budgets` / `cs2_set_service_budget` | Per-service budget sliders 50-150% |
-| `cs2_get_fees` / `cs2_set_fee` | Service fees (electricity/water/healthcare/education...) |
-| `cs2_get_loan` / `cs2_set_loan` | Borrow / repay loans |
-| `cs2_list_districts` / `cs2_create_district` | List districts / draw a district polygon |
-| `cs2_district_detail` / `cs2_reshape_district` | A district's polygon nodes, area, name and policies / redraw its polygon through the game's area tool (validated) |
-| `cs2_rename_district` / `cs2_delete_district` | Rename a district / delete it through the bulldoze pipeline |
-| `cs2_district_policies` / `cs2_set_district_policy` | District policies |
-| `cs2_tiles_info` | Owned map tiles / upkeep info |
-| `cs2_list_map_tiles` / `cs2_buy_map_tiles` | List tiles (ownership, natural features, permits left) / buy tiles through the game's own purchase logic (price, permits and funds checked by the game) |
+## 5. Kiểm thử & Xử lý lỗi thường gặp
 
-**Public transport**
+### Chạy test kiểm tra repo
+```powershell
+# Biên dịch TypeScript + chạy unit test MCP & route planner (không cần mở game)
+cd mcp-server && npm test
 
-| Tool | Description |
-|---|---|
-| `cs2_list_transit_stops` | Stops with type, name, position, owning station, attached road and the lines serving them; `airplane` lists airport gates (passenger or cargo) and the map's air outside connections |
-| `cs2_place_transit_stop` | Place a roadside bus/tram stop via the object tool pipeline (attached, snapped and validated by the game) |
-| `cs2_create_transit_line` | Line through ordered stops (ids, station buildings or points snapped to stops) via the route tool pipeline; waits for the game's pathfinding and refuses unreachable segments |
-| `cs2_create_route` | Passenger airplane line, or cargo route for airplanes, trains or ships, through airport gates or cargo stands, cargo terminals, harbours and outside connections, like the game's air line and cargo route tools |
-| `cs2_list_transit_lines` | Lines with the transportation panel's numbers (stops, vehicles, passengers on board, usage, length, schedule) and optional per-stop waiting passengers |
-| `cs2_delete_transit_line` | Delete a line exactly like the game's own delete button |
-| `cs2_line_policies` / `cs2_set_line_policy` | A line's policies (ticket price, vehicle count...) and setting them like the line panel does |
-| `cs2_line_vehicles` / `cs2_set_line_vehicles` | Vehicle models a line can use, with capacity, and choosing the model new vehicles use, like the line panel's vehicle selection |
+# Chạy kiểm thử logic chia lưới (yêu cầu PowerShell 7+ / pwsh)
+pwsh -File tests/bridge-regressions.ps1
 
-**Time & meta**
+# Kiểm tra biên dịch C# mà không ghi đè thư mục Mods của game
+dotnet build CS2MCP.Bridge/CS2MCP.Bridge.csproj -c Release -p:SkipDeploy=true
+dotnet build bridges/RoundaboutBridge/RoundaboutBridge.csproj -c Release -p:SkipDeploy=true
+dotnet build bridges/UpgradeBridge/UpgradeBridge.csproj -c Release -p:SkipDeploy=true
+```
 
-| Tool | Description |
-|---|---|
-| `cs2_set_simulation` | Pause / set speed (0-8) |
-| `cs2_run_simulation` | Timed run: simulate N in-game hours, then auto-pause (closes blocking milestone popups by default) |
-| `cs2_popups` | Blocking popup status: pending milestone/signature dialogs, forced-pause reason |
-| `cs2_dismiss_popups` | Close open milestone/signature popups (releases the forced pause) |
-| `cs2_set_popups` | Turn the game's blocking popups off, or let the mod auto-close them |
-| `cs2_save_game` | Trigger a save (recommended before large AI operations) |
+### Lỗi thường gặp
+- **Game không nhận mod:** Kiểm tra `.dll` đã có trong `%LOCALAPPDATA%Low\Colossal Order\Cities Skylines II\Mods\CS2MCP` (và `RoundaboutBridge` / `UpgradeBridge` nếu dùng) và kiểm tra file log của game có dòng mở cổng `8642` / `8643` / `8644`.
+- **`cs2_connect_road` báo chưa hỗ trợ cubic Bezier:** Kiểm tra `cs2_ping` xem có `"cubicNetworkCurves"` trong `features` chưa; build lại `CS2MCP.Bridge` và khởi động lại Cities: Skylines II để nạp DLL mới.
+- **Ảnh chụp `cs2_screenshot` bị chế độ viền trắng (white outline):** Đảm bảo không đang mở bảng công cụ xây đường trong giao diện game.
+- **Tuyến mới tạo có `0` xe:** Cần có Depot đúng loại hình (bus/tram/metro/train), game phải đang bỏ pause chạy mô phỏng, và kiểm tra `cs2_notifications` để chắc chắn không bị `Pathfind Failed` hay `Track Not Connected`.
 
-## Troubleshooting
+---
 
-- **`cs2_ping` unreachable**: the mod is not loaded. Check `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Logs\CS2MCP.log` (should contain `bridge listening on ...`); if the file is missing, check `Player.log` in the same folder.
-- **409 no city loaded**: still in the main menu — load a save first.
-- **Simulation stays paused / `cs2_run_simulation` does nothing**: a milestone or signature-building popup is open; while it is, the game forces speed 0 every frame. `cs2_game_state` reports `forcedPause: "popup"`; close it with `cs2_dismiss_popups`, or disable it with `cs2_set_popups blocking=false`.
-- **Lock states look wrong**: unpause briefly once after loading (lock-related endpoints return a `stalenessWarning` until the simulation has ticked).
-- **Port conflict**: set `CS2MCP_PORT` for the game process and update `CS2_BRIDGE_URL` in `.env` to match.
+## Ghi công & Giấy phép
 
-## Known Limitations / Roadmap
-
-- Terraforming is not implemented yet
-- Transit: stops can be placed for bus/tram (roadside); train/metro stops are station buildings (place with `cs2_place_building`) that must be connected by tracks. Lines only get vehicles when a depot of the same type exists and the simulation runs
-- Ramps can only connect at segment endpoints (nodes); mid-segment smooth merges are not supported yet
-- Screenshots capture the game's current rendering: with a road-tool panel open the game renders roads in white outline mode
-
-## Disclaimer & Credits
-
-- This is an unofficial community mod, not affiliated with Colossal Order or Paradox Interactive.
-- `CS2MCP.Bridge/CreateDefinitions.cs` is ported from [LineTool-CS2](https://github.com/algernon-A/LineTool-CS2) (Apache-2.0, © algernon) and contains portions derived from decompiled game code, subject to the Paradox Interactive User Agreement.
-- Thanks to the CS2 modding community — the public code of LineTool, InfoLoom, Traffic, unity-mcp and others made this project possible.
-
-## License
-
-[Apache-2.0](LICENSE)
+- Kiến trúc `CS2MCP` & MCP Server gốc: [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp)
+- Ý tưởng lập kế hoạch đường cong/lưới tham khảo từ upstream: `LineTool-CS2`
+- Phát hành theo giấy phép **Apache License 2.0** — xem [`LICENSE`](LICENSE).
