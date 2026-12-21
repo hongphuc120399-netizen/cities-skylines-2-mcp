@@ -2,6 +2,8 @@
 
 This guide explains how an autonomous AI agent (Claude, GPT, Gemini, Codex, Cursor, etc.) should inspect, plan, build, debug, and verify infrastructure in **Cities: Skylines II** using the MCP server (`84` `cs2_*` tools), the primary `CS2MCP.Bridge` HTTP mod, and the optional companion bridges (`RoundaboutBridge` and `UpgradeBridge`).
 
+> Built on top of [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (Apache-2.0), with `CreateDefinitions.cs` ported from [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2) (© algernon).
+
 ---
 
 ## 1. Architecture at a Glance

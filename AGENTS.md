@@ -2,6 +2,8 @@
 
 This repository provides **Cities: Skylines II MCP** (`CS2MCP.Bridge` + `mcp-server`) together with two optional companion HTTP bridges (`RoundaboutBridge` and `UpgradeBridge`) so AI agents can inspect, plan, and build inside a running **Cities: Skylines II** session.
 
+> Upstream source: Extended from [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (Apache-2.0), including `CreateDefinitions.cs` ported from [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2) (© algernon).
+
 Read [docs/AI_AGENT_GUIDE.md](docs/AI_AGENT_GUIDE.md) for full workflows, endpoint schemas, and geometry conventions.
 
 ---
