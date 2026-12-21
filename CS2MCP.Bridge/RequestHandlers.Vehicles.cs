@@ -431,6 +431,8 @@ namespace CS2MCP
                         endNode = ends.m_End.Index,
                         start = new { x = curve.m_Bezier.a.x, y = curve.m_Bezier.a.y, z = curve.m_Bezier.a.z },
                         end = new { x = curve.m_Bezier.d.x, y = curve.m_Bezier.d.y, z = curve.m_Bezier.d.z },
+                        control1 = new { x = curve.m_Bezier.b.x, y = curve.m_Bezier.b.y, z = curve.m_Bezier.b.z },
+                        control2 = new { x = curve.m_Bezier.c.x, y = curve.m_Bezier.c.y, z = curve.m_Bezier.c.z },
                         length = math.round(curve.m_Length),
                         partOfBuilding = EntityManager.HasComponent<Owner>(edge),
                         flowPercent = flow,

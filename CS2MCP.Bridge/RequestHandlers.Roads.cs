@@ -58,12 +58,12 @@ namespace CS2MCP
             // Free ends can be raised (bridges, flyovers) or lowered (tunnels); snapped ends keep the height of what they join.
             if (start.Entity == Entity.Null && request.TryGetFloat("e1", out float e1))
             {
-                start.Elevation = math.clamp(e1, -30f, 60f);
+                start.Elevation = math.clamp(e1, -50f, 60f);
                 start.Position.y += start.Elevation;
             }
             if (end.Entity == Entity.Null && request.TryGetFloat("e2", out float e2))
             {
-                end.Elevation = math.clamp(e2, -30f, 60f);
+                end.Elevation = math.clamp(e2, -50f, 60f);
                 end.Position.y += end.Elevation;
             }
             if (start.Entity != Entity.Null && start.Entity == end.Entity)
@@ -76,8 +76,43 @@ namespace CS2MCP
                 return BridgeResponse.Error(400, $"segment length after snapping is {length:F0}m; it must be 4-1500m");
             }
 
+            bool hasCubic = request.Query.ContainsKey("c1x") || request.Query.ContainsKey("c1z")
+                || request.Query.ContainsKey("c2x") || request.Query.ContainsKey("c2z");
+            bool hasQuadratic = request.Query.ContainsKey("cx") || request.Query.ContainsKey("cz");
+            if (hasCubic && hasQuadratic)
+            {
+                return BridgeResponse.Error(400, "use either quadratic cx/cz or cubic c1x/c1z/c2x/c2z control points, not both");
+            }
+
+            float c1x = 0f;
+            float c1z = 0f;
+            float c2x = 0f;
+            float c2z = 0f;
+            if (hasCubic && (!request.TryGetFloat("c1x", out c1x) || !request.TryGetFloat("c1z", out c1z)
+                || !request.TryGetFloat("c2x", out c2x) || !request.TryGetFloat("c2z", out c2z)))
+            {
+                return BridgeResponse.Error(400, "cubic curves require all four control coordinates: c1x, c1z, c2x, c2z");
+            }
+
+            float cx = 0f;
+            float cz = 0f;
+            if (hasQuadratic && (!request.TryGetFloat("cx", out cx) || !request.TryGetFloat("cz", out cz)))
+            {
+                return BridgeResponse.Error(400, "quadratic curves require both control coordinates: cx and cz");
+            }
+
             Bezier4x3 bezier;
-            if (request.TryGetFloat("cx", out float cx) & request.TryGetFloat("cz", out float cz))
+            if (hasCubic)
+            {
+                float3 a = start.Position;
+                float3 d = end.Position;
+                bezier = new Bezier4x3(
+                    a,
+                    new float3(c1x, math.lerp(a.y, d.y, 1f / 3f), c1z),
+                    new float3(c2x, math.lerp(a.y, d.y, 2f / 3f), c2z),
+                    d);
+            }
+            else if (hasQuadratic)
             {
                 // Quadratic bezier through the control point, elevated to cubic.
                 float3 a = start.Position;

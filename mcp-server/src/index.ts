@@ -11,6 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { waitForSimulation } from "./simulation-wait.js";
+import { planOrthogonalMetroRoute } from "./metro-route-planner.js";
 
 const BRIDGE_URL = (process.env.CS2_BRIDGE_URL ?? "http://127.0.0.1:8642").replace(/\/+$/, "");
 const BRIDGE_TOKEN = process.env.CS2MCP_TOKEN?.trim() ?? "";
@@ -77,7 +78,7 @@ server.registerTool(
     title: "Ping the game bridge",
     description:
       "Check that Cities: Skylines II is running with the CS2MCP bridge mod loaded. " +
-      "Returns mod version, current game mode (MainMenu / Game / Editor) and whether a save is loading. " +
+      "Returns mod version, bridge capabilities, current game mode (MainMenu / Game / Editor) and whether a save is loading. " +
       "Works even while a save is still loading; use this first to diagnose connection issues.",
     inputSchema: {},
   },
@@ -1537,7 +1538,8 @@ server.registerTool(
     description:
       "Road segments in an area with their junction ids (so you can see what connects to what), direction " +
       "(one-way roads run start to end), flow and volume, plus each junction's position, number of roads and " +
-      "whether it has traffic lights or is a roundabout. Use it to plan road changes before cs2_replace_road, " +
+      "whether it has traffic lights or is a roundabout. Geometry includes 3D endpoints and both cubic Bezier " +
+      "control points for curved tracks. Use it to plan network changes before cs2_replace_road, " +
       "cs2_build_road or cs2_demolish.",
     inputSchema: {
       x: z.number().describe("Center X"),
@@ -1575,7 +1577,8 @@ server.registerTool(
       "otherwise splits the nearest compatible segment at that point (a track never joins a road). Ends with " +
       "nothing in range start freely on the terrain. Straight, or curved through cx/cz (needed where tracks must " +
       "leave a junction smoothly). Use for new road links and ramps, and for track spurs to station tracks (find " +
-      "those with cs2_road_graph allNets). Validated by the game; costs money like a player build.",
+      "those with cs2_road_graph allNets). Curves accept either cx/cz or cubic c1x/c1z/c2x/c2z control points. " +
+      "Validated by the game; costs money like a player build.",
     inputSchema: {
       prefab: z.string().describe("Exact network prefab name (cs2_find_prefabs category road or net)"),
       x1: z.number().describe("Start X"),
@@ -1584,6 +1587,10 @@ server.registerTool(
       z2: z.number().describe("End Z"),
       cx: z.number().optional().describe("Curve control point X (with cz)"),
       cz: z.number().optional().describe("Curve control point Z"),
+      c1x: z.number().optional().describe("Cubic Bezier first control point X (use all c1x/c1z/c2x/c2z fields together)"),
+      c1z: z.number().optional().describe("Cubic Bezier first control point Z"),
+      c2x: z.number().optional().describe("Cubic Bezier second control point X"),
+      c2z: z.number().optional().describe("Cubic Bezier second control point Z"),
       snap: z.number().min(0).max(50).optional().describe("Snap distance in meters (default 8; 0 = never snap)"),
       dryRun: z.boolean().optional().describe("Preview snapped endpoints without building (collision validation runs when applied)"),
       e1: z.number().optional().describe("Elevation of a free (unsnapped) start in meters: >0 bridge/flyover, <0 tunnel"),
@@ -1591,7 +1598,8 @@ server.registerTool(
       force: z.boolean().optional().describe("Build even if the prefab is milestone-locked"),
     },
   },
-  async ({ prefab, x1, z1, x2, z2, cx, cz, snap, dryRun, e1, e2, force }) => {
+  async ({ prefab, x1, z1, x2, z2, cx, cz, c1x, c1z, c2x, c2z, snap, dryRun, e1, e2, force }) => {
+    const hasCubicControl = c1x !== undefined || c1z !== undefined || c2x !== undefined || c2z !== undefined;
     const params = new URLSearchParams({
       prefab,
       x1: String(x1),
@@ -1601,13 +1609,61 @@ server.registerTool(
     });
     if (cx !== undefined) params.set("cx", String(cx));
     if (cz !== undefined) params.set("cz", String(cz));
+    if (c1x !== undefined) params.set("c1x", String(c1x));
+    if (c1z !== undefined) params.set("c1z", String(c1z));
+    if (c2x !== undefined) params.set("c2x", String(c2x));
+    if (c2z !== undefined) params.set("c2z", String(c2z));
     if (snap !== undefined) params.set("snap", String(snap));
     if (dryRun) params.set("dryRun", "true");
     if (e1 !== undefined) params.set("e1", String(e1));
     if (e2 !== undefined) params.set("e2", String(e2));
     if (force) params.set("force", "true");
     try {
+      if (hasCubicControl) {
+        const status = (await bridgeJson("/ping", 3_000)) as { features?: string[] };
+        if (!status.features?.includes("cubicNetworkCurves")) {
+          throw new BridgeError(
+            "The running CS2MCP bridge does not support cubic curves yet. Update the in-game CS2MCP mod and restart the game before building this planned metro route.",
+          );
+        }
+      }
       return jsonResult(await bridgeJson(`/build/road/connect?${bridgeQueryString(params)}`, 15_000));
+    } catch (err) {
+      return errorResult(err);
+    }
+  },
+);
+
+server.registerTool(
+  "cs2_plan_metro_route",
+  {
+    title: "Plan an orthogonal metro route with rounded 90-degree turns",
+    description:
+      "Create a non-mutating geometry plan for a subway track centerline. Provide ordered X/Z points with every " +
+      "corner on the axes; each direction change becomes a tangent-continuous cubic Bezier 90-degree curve, and " +
+      "long straight legs are split into buildable pieces. Default parameters use a 424 m curve radius " +
+      "and -50 m elevation relative to local terrain. The result includes segment buildArgs for cs2_connect_road. " +
+      "It does not build anything. Before building, inspect cs2_road_graph with allNets=true along the full corridor " +
+      "for underground highways, utilities and other tracks; this planner cannot certify vertical clearance.",
+    inputSchema: {
+      prefab: z.string().min(1).describe("Exact subway track network prefab name from cs2_find_prefabs"),
+      points: z
+        .array(z.object({ x: z.number().finite().describe("World X"), z: z.number().finite().describe("World Z") }))
+        .min(2)
+        .max(32)
+        .describe("Ordered centerline points: start, each axis-aligned right-angle corner, and end"),
+      radiusMeters: z.number().min(8).max(900).default(424).describe("Rounded 90-degree curve radius (8-900 m; default 424 m)"),
+      depthOffsetMeters: z
+        .number()
+        .min(-50)
+        .max(0)
+        .default(-50)
+        .describe("Tunnel offset relative to terrain at unsnapped endpoints (default -50 m)"),
+    },
+  },
+  async ({ prefab, points, radiusMeters, depthOffsetMeters }) => {
+    try {
+      return jsonResult(planOrthogonalMetroRoute(prefab, points, radiusMeters, depthOffsetMeters));
     } catch (err) {
       return errorResult(err);
     }

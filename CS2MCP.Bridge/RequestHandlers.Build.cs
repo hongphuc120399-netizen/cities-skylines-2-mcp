@@ -374,7 +374,7 @@ namespace CS2MCP
 
             request.TryGetFloat("e1", out float e1);
             request.TryGetFloat("e2", out float e2);
-            var elevations = new float2(math.clamp(e1, -30f, 60f), math.clamp(e2, -30f, 60f));
+            var elevations = new float2(math.clamp(e1, -50f, 60f), math.clamp(e2, -50f, 60f));
 
             BridgeToolSystem tool = World.GetOrCreateSystemManaged<BridgeToolSystem>();
             if (!tool.TryQueueRoad(prefabEntity, prefab, start, end, mid, hasMid, elevations, request))

@@ -216,6 +216,7 @@ namespace CS2MCP
                 ok = true,
                 mod = Mod.Name,
                 version = Mod.Version,
+                features = new[] { "cubicNetworkCurves", "roadGraphBezierControls" },
                 gameMode,
                 isLoading,
             });
