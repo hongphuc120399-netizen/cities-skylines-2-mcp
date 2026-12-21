@@ -1,9 +1,12 @@
 # Cities: Skylines II MCP (`cities-skylines-2-mcp`)
 
+**Tiếng Việt** | [English](README.EN.md) | [简体中文 (Upstream)](README.CHS.md)
+
 Bộ cầu nối **MCP (Model Context Protocol) + HTTP Mod** cho phép các **Coding Agent / AI Assistant** (Claude Code, Antigravity, Codex, Cursor, Windsurf, Claude Desktop, v.v.) trực tiếp **đọc dữ liệu, phân tích giao thông, quy hoạch và xây dựng** trong game **Cities: Skylines II** đang chạy.
 
+> ⭐ **Ủng hộ tác giả gốc:** Nếu dự án này hữu ích với bạn, hãy ghé qua và **tặng một Star (★)** cho kho mã nguồn gốc của tác giả tại [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (cũng như [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2)) để ghi nhận công sức của tác giả!  
 > **Nguồn gốc dự án (Upstream):** Phát triển mở rộng dựa trên dự án mã nguồn mở [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (giấy phép Apache-2.0), kết hợp mã nguồn tham khảo/port từ [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2).  
-> Tài liệu dành riêng cho AI Agent: [`AGENTS.md`](AGENTS.md) · [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md) · Bản tiếng Trung gốc (upstream): [`README.CHS.md`](README.CHS.md)
+> Tài liệu dành riêng cho AI Agent: [`AGENTS.md`](AGENTS.md) · [`docs/AI_AGENT_GUIDE.md`](docs/AI_AGENT_GUIDE.md)
 
 ---
 
@@ -296,7 +299,7 @@ dotnet build bridges/UpgradeBridge/UpgradeBridge.csproj -c Release -p:SkipDeploy
 
 ## Nguồn gốc, Miễn trừ & Giấy phép
 
-- **Dự án gốc (Upstream):** Toàn bộ kiến trúc nền `CS2MCP.Bridge`, `mcp-server` và bộ test gốc bắt nguồn từ [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (tác giả **LancerComet** cùng các cộng tác viên upstream: `soy-tuber`, `Tristan`, `ABucket`, `Erik M Jacobs`, `sammcneil29`).
+- **Dự án gốc (Upstream):** Toàn bộ kiến trúc nền `CS2MCP.Bridge`, `mcp-server` và bộ test gốc bắt nguồn từ [`LancerComet/cities-skylines-2-mcp`](https://github.com/LancerComet/cities-skylines-2-mcp) (tác giả **LancerComet** cùng các cộng tác viên upstream: `soy-tuber`, `Tristan`, `ABucket`, `Erik M Jacobs`, `sammcneil29`). Nếu bạn sử dụng hoặc thích bộ MCP này, đừng quên **bấm Star cho repo của tác giả gốc** nhé! ⭐
 - **Mã nguồn port:** [`CS2MCP.Bridge/CreateDefinitions.cs`](CS2MCP.Bridge/CreateDefinitions.cs) được port từ [`algernon-A/LineTool-CS2`](https://github.com/algernon-A/LineTool-CS2) (**Apache-2.0**, © `algernon` / K. Algernon A. Sheppard) và có phần dẫn xuất từ mã game tuân theo Paradox Interactive User Agreement.
 - **Cộng đồng tham khảo:** Cảm ơn cộng đồng modding **Cities: Skylines II** qua các dự án công khai như `LineTool`, `InfoLoom`, `Traffic`, và `unity-mcp`.
 - **Miễn trừ trách nhiệm:** Đây là mod cộng đồng không chính thức, không liên kết hoặc đại diện cho Colossal Order hay Paradox Interactive.
